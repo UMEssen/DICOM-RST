@@ -33,6 +33,8 @@ pub struct ApplicationEntityConfig {
 	pub mwl: MwlConfig,
 	#[serde(default, rename = "stgcmt-rs")]
 	pub stgcmt: StgcmtConfig,
+	#[serde(default, rename = "mpps-rs")]
+	pub mpps: MppsConfig,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -215,6 +217,18 @@ impl Default for StgcmtConfig {
 			timeout: 30_000,
 			event_report_timeout: 5_000,
 		}
+	}
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct MppsConfig {
+	pub timeout: u64,
+}
+
+impl Default for MppsConfig {
+	fn default() -> Self {
+		Self { timeout: 30_000 }
 	}
 }
 

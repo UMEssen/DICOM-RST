@@ -12,6 +12,7 @@ use serde::{Deserialize, Deserializer};
 
 mod aets;
 mod home;
+pub mod mpps;
 pub mod mwl;
 pub mod qido;
 pub mod stgcmt;
@@ -29,7 +30,8 @@ pub fn routes(base_path: &str) -> Router<AppState> {
 				.merge(wado::routes())
 				.merge(stow::routes())
 				.merge(mwl::routes())
-				.merge(stgcmt::routes()),
+				.merge(stgcmt::routes())
+				.merge(mpps::routes()),
 		);
 
 	// axum no longer supports nesting at the root

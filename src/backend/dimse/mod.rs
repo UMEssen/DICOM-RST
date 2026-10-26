@@ -7,6 +7,8 @@
 //! - Storage Commitment is implemented as an N-ACTION service class user.
 //!   The N-EVENT-REPORT that reports the result is received by the same store service class
 //!   provider that receives C-STORE requests.
+//! - MPPS-RS is implemented as a modality performed procedure step service class user
+//!   (N-CREATE, N-SET and N-GET services).
 //!
 
 mod cfind;
@@ -14,6 +16,7 @@ pub mod cmove;
 mod cstore;
 
 pub mod association;
+pub mod mpps;
 pub mod mwl;
 pub mod qido;
 pub mod stgcmt;
