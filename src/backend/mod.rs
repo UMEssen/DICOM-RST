@@ -1,3 +1,4 @@
+use crate::api::mpps::MppsService;
 use crate::api::mwl::MwlService;
 use crate::api::qido::QidoService;
 use crate::api::stgcmt::StgcmtService;
@@ -22,6 +23,7 @@ pub struct ServiceProvider {
 	pub stow: Option<Box<dyn StowService>>,
 	pub mwl: Option<Box<dyn MwlService>>,
 	pub stgcmt: Option<Box<dyn StgcmtService>>,
+	pub mpps: Option<Box<dyn MppsService>>,
 }
 
 impl<S> FromRequestParts<S> for ServiceProvider
@@ -53,6 +55,7 @@ where
 		// TODO: Use a singleton to avoid re-creating on every request.
 		let provider = match ae_config.backend {
 			BackendConfig::Dimse { .. } => {
+				use crate::backend::dimse::mpps::DimseMppsService;
 				use crate::backend::dimse::mwl::DimseMwlService;
 				use crate::backend::dimse::qido::DimseQidoService;
 				use crate::backend::dimse::stgcmt::DimseStgcmtService;
@@ -87,6 +90,10 @@ where
 						Duration::from_millis(ae_config.stgcmt.event_report_timeout),
 						state.stgcmt_store,
 					))),
+					mpps: Some(Box::new(DimseMppsService::new(
+						pool.to_owned(),
+						Duration::from_millis(ae_config.mpps.timeout),
+					))),
 				}
 			}
 			#[cfg(feature = "s3")]
@@ -99,6 +106,7 @@ where
 					stow: None,
 					mwl: None,
 					stgcmt: None,
+					mpps: None,
 				}
 			}
 		};
