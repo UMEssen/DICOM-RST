@@ -142,8 +142,19 @@ pub async fn with_test_server(
 		.await
 		.context("failed to get mapped Orthanc DIMSE port")?;
 
+	let orthanc_http_port = orthanc
+		.get_host_port_ipv4(8042.tcp())
+		.await
+		.context("failed to get mapped Orthanc HTTP port")?;
+
 	let config = config.replace("${ORTHANC_PORT}", &orthanc_port.to_string());
 	let mut server = spawn_dicomrst(&config).await?;
+	register_dicom_rst_as_modality(
+		&reqwest::Client::new(),
+		orthanc_http_port,
+		server.dimse_port,
+	)
+	.await?;
 
 	let client = DicomWebClient::with_single_url(&format!(
 		"http://localhost:{}/aets/ORTHANC",
@@ -151,5 +162,30 @@ pub async fn with_test_server(
 	));
 	test(client, &mut server).await?;
 
+	Ok(())
+}
+
+/// Registers DICOM-RST as a modality that Orthanc can dial back into (via the host-gateway),
+/// e.g. to deliver C-MOVE sub-operations or a Storage Commitment N-EVENT-REPORT-RQ.
+/// Unlike C-STORE, Orthanc only accepts these for AEs that it knows about.
+pub async fn register_dicom_rst_as_modality(
+	http: &reqwest::Client,
+	orthanc_http_port: u16,
+	dimse_port: u16,
+) -> anyhow::Result<()> {
+	http.put(format!(
+		"http://localhost:{orthanc_http_port}/modalities/DICOM-RST"
+	))
+	.basic_auth("orthanc", Some("orthanc"))
+	.json(&serde_json::json!({
+		"AET": "DICOM-RST",
+		"Host": "host.docker.internal",
+		"Port": dimse_port,
+		"AllowStorageCommitment": true,
+	}))
+	.send()
+	.await?
+	.error_for_status()
+	.context("failed to register DICOM-RST as an Orthanc modality")?;
 	Ok(())
 }
