@@ -11,8 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- STOW-RS responses now return `202 Accepted` if only some instances were stored and `409 Conflict` if no instance was stored, instead of always `200 OK`.
+- STOW-RS FailedSOPSequence items now include the Failure Reason (0008,1197). It is the C-STORE status reported by the peer, or `0x0110` (Processing failure) if the association failed.
+
 ### Fixed
 
+- STOW-RS now checks the status of the C-STORE-RSP. Instances that the peer rejected with a failure status were previously reported as stored.
 - WADO-RS retrieves of series and instances now issue C-MOVE at the SERIES or IMAGE Query/Retrieve Level instead of STUDY.
 
 ## [0.3.4] - 2026-10-27
