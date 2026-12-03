@@ -1,6 +1,6 @@
 use crate::backend::dimse::cmove::movescu::MoveError;
 use crate::rendering::{RenderedMediaType, RenderingOptions};
-use crate::types::{AE, UI};
+use crate::types::{QueryRetrieveLevel, AE, UI};
 use crate::AppState;
 use async_trait::async_trait;
 use axum::body::Body;
@@ -10,6 +10,8 @@ use axum::http::header::ACCEPT;
 use axum::http::request::Parts;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use dicom::core::VR;
+use dicom::dictionary_std::tags;
 use dicom::object::{FileDicomObject, InMemDicomObject};
 use futures::stream::BoxStream;
 use serde::de::{Error, Visitor};
@@ -247,6 +249,36 @@ pub struct ResourceQuery {
 	pub series_instance_uid: Option<UI>,
 	#[serde(rename = "instance")]
 	pub sop_instance_uid: Option<UI>,
+}
+
+impl ResourceQuery {
+	/// The Query/Retrieve Level of the most specific UID of the requested resource.
+	pub const fn query_retrieve_level(&self) -> QueryRetrieveLevel {
+		match (&self.series_instance_uid, &self.sop_instance_uid) {
+			(Some(_), Some(_)) => QueryRetrieveLevel::Image,
+			(Some(_), None) => QueryRetrieveLevel::Series,
+			(None, _) => QueryRetrieveLevel::Study,
+		}
+	}
+
+	/// Creates the identifier of a Study Root C-MOVE request for the requested resource.
+	///
+	/// Contains the Query/Retrieve Level and the unique keys of that level and all levels above
+	/// (PS3.4 C.4.2.2.1), so that the peer only sends the requested series or instance instead of
+	/// the whole study.
+	pub fn to_identifier(&self) -> InMemDicomObject {
+		let mut identifier = InMemDicomObject::new_empty();
+		let level = self.query_retrieve_level();
+		identifier.put_str(tags::QUERY_RETRIEVE_LEVEL, VR::CS, level.to_string());
+		identifier.put_str(tags::STUDY_INSTANCE_UID, VR::UI, &self.study_instance_uid);
+		if let Some(series) = &self.series_instance_uid {
+			identifier.put_str(tags::SERIES_INSTANCE_UID, VR::UI, series);
+			if let Some(instance) = &self.sop_instance_uid {
+				identifier.put_str(tags::SOP_INSTANCE_UID, VR::UI, instance);
+			}
+		}
+		identifier
+	}
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, Deserialize)]

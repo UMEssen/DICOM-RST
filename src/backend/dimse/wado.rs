@@ -10,12 +10,12 @@ use crate::backend::dimse::cmove::{
 use crate::backend::dimse::{next_message_id, WriteError};
 use crate::config::{RetrieveMode, WadoConfig};
 use crate::rendering::render_instances;
+use crate::types::AE;
 use crate::types::{Priority, US};
-use crate::types::{QueryRetrieveLevel, AE};
 use association::pool::AssociationPool;
 use async_stream::stream;
 use async_trait::async_trait;
-use dicom::core::{Tag, VR};
+use dicom::core::Tag;
 use dicom::dictionary_std::tags;
 use dicom::encoding::TransferSyntaxIndex;
 use dicom::object::mem::InMemElement;
@@ -64,7 +64,7 @@ impl WadoService for DimseWadoService {
 			.retrieve_instances(
 				&request.query.aet,
 				storescp_aet,
-				Self::create_identifier(Some(&request.query.study_instance_uid), None, None),
+				request.query.to_identifier(),
 			)
 			.await;
 
@@ -92,7 +92,7 @@ impl WadoService for DimseWadoService {
 			.retrieve_instances(
 				&request.query.aet,
 				storescp_aet,
-				Self::create_identifier(Some(&request.query.study_instance_uid), None, None),
+				request.query.to_identifier(),
 			)
 			.await
 			.filter_map(|x| async { x.ok() });
@@ -134,36 +134,6 @@ impl DimseWadoService {
 			config,
 		}
 	}
-
-    #[rustfmt::skip]
-	fn create_identifier(
-        study_instance_uid: Option<&str>,
-        series_instance_uid: Option<&str>,
-        sop_instance_uid: Option<&str>,
-    ) -> InMemDicomObject {
-        let mut identifier = InMemDicomObject::new_empty();
-
-        match (study_instance_uid, series_instance_uid, sop_instance_uid) {
-            (Some(study), None, None) => {
-                identifier.put_str(tags::QUERY_RETRIEVE_LEVEL, VR::CS, QueryRetrieveLevel::Study.to_string());
-                identifier.put_str(tags::STUDY_INSTANCE_UID, VR::UI, study);
-            }
-            (Some(study), Some(series), None) => {
-                identifier.put_str(tags::QUERY_RETRIEVE_LEVEL, VR::CS, QueryRetrieveLevel::Series.to_string());
-                identifier.put_str(tags::STUDY_INSTANCE_UID, VR::UI, study);
-                identifier.put_str(tags::SERIES_INSTANCE_UID, VR::UI, series);
-            }
-            (Some(study), Some(series), Some(instance)) => {
-                identifier.put_str(tags::QUERY_RETRIEVE_LEVEL, VR::CS, QueryRetrieveLevel::Image.to_string());
-                identifier.put_str(tags::STUDY_INSTANCE_UID, VR::UI, study);
-                identifier.put_str(tags::SERIES_INSTANCE_UID, VR::UI, series);
-                identifier.put_str(tags::SOP_INSTANCE_UID, VR::UI, instance);
-            }
-            _ => {}
-        }
-
-        identifier
-    }
 
 	/// Returns the UIDs of the identifier that every retrieved instance must match.
 	fn expected_uids(identifier: &InMemDicomObject) -> Vec<(Tag, String)> {
@@ -359,6 +329,7 @@ impl Stream for DicomMultipartStream<'_> {
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use dicom::core::VR;
 	use dicom::object::FileMetaTableBuilder;
 	use futures::TryStreamExt;
 
@@ -400,11 +371,7 @@ mod tests {
 
 	#[test]
 	fn study_identifier_rejects_other_studies() {
-		let expected = DimseWadoService::expected_uids(&DimseWadoService::create_identifier(
-			Some("1.2.3"),
-			None,
-			None,
-		));
+		let expected = [(tags::STUDY_INSTANCE_UID, String::from("1.2.3"))];
 
 		assert!(DimseWadoService::matches_identifier(
 			&instance("1.2.3", "1.2.3.1", "1.2.3.1.1"),
@@ -423,11 +390,10 @@ mod tests {
 
 	#[test]
 	fn series_and_instance_identifiers_match_all_levels() {
-		let series = DimseWadoService::expected_uids(&DimseWadoService::create_identifier(
-			Some("1.2.3"),
-			Some("1.2.3.1"),
-			None,
-		));
+		let series = [
+			(tags::STUDY_INSTANCE_UID, String::from("1.2.3")),
+			(tags::SERIES_INSTANCE_UID, String::from("1.2.3.1")),
+		];
 		assert!(DimseWadoService::matches_identifier(
 			&instance("1.2.3", "1.2.3.1", "1.2.3.1.1"),
 			&series
@@ -437,11 +403,11 @@ mod tests {
 			&series
 		));
 
-		let image = DimseWadoService::expected_uids(&DimseWadoService::create_identifier(
-			Some("1.2.3"),
-			Some("1.2.3.1"),
-			Some("1.2.3.1.1"),
-		));
+		let image = [
+			(tags::STUDY_INSTANCE_UID, String::from("1.2.3")),
+			(tags::SERIES_INSTANCE_UID, String::from("1.2.3.1")),
+			(tags::SOP_INSTANCE_UID, String::from("1.2.3.1.1")),
+		];
 		assert!(DimseWadoService::matches_identifier(
 			&instance("1.2.3", "1.2.3.1", "1.2.3.1.1"),
 			&image
@@ -454,11 +420,7 @@ mod tests {
 
 	#[test]
 	fn instance_without_expected_uid_is_rejected() {
-		let expected = DimseWadoService::expected_uids(&DimseWadoService::create_identifier(
-			Some("1.2.3"),
-			None,
-			None,
-		));
+		let expected = [(tags::STUDY_INSTANCE_UID, String::from("1.2.3"))];
 		assert!(!DimseWadoService::matches_identifier(
 			&InMemDicomObject::new_empty(),
 			&expected
@@ -467,11 +429,7 @@ mod tests {
 
 	#[test]
 	fn uid_padding_is_ignored() {
-		let expected = DimseWadoService::expected_uids(&DimseWadoService::create_identifier(
-			Some("1.2.3"),
-			None,
-			None,
-		));
+		let expected = [(tags::STUDY_INSTANCE_UID, String::from("1.2.3"))];
 		assert!(DimseWadoService::matches_identifier(
 			&instance("1.2.3\0", "1.2.3.1", "1.2.3.1.1"),
 			&expected
@@ -500,11 +458,7 @@ mod tests {
 			tx.send(Ok(sub_operation)).await.unwrap();
 		}
 
-		let expected = DimseWadoService::expected_uids(&DimseWadoService::create_identifier(
-			Some("1.2.3"),
-			None,
-			None,
-		));
+		let expected = vec![(tags::STUDY_INSTANCE_UID, String::from("1.2.3"))];
 		let sop_instance_uids: Vec<String> = DimseWadoService::receive_instances(rx, expected)
 			.map_ok(|file| file.meta().media_storage_sop_instance_uid().to_owned())
 			.try_collect()

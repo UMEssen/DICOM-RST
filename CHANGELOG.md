@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- WADO-RS retrieves of series and instances now issue C-MOVE at the SERIES or IMAGE Query/Retrieve Level instead of STUDY.
+
 ## [0.3.4] - 2026-10-27
 
 ### Added
