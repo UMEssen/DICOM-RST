@@ -5,6 +5,7 @@ use serde::de::Error;
 use serde::{Deserialize, Deserializer};
 use std::net::IpAddr;
 use std::str::FromStr;
+use std::time::Duration;
 
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -292,6 +293,7 @@ pub struct HttpServerConfig {
 	pub port: u16,
 	pub max_upload_size: usize,
 	pub max_part_size: usize,
+	/// Total time allowed for an HTTP request, in milliseconds.
 	pub request_timeout: u64,
 	pub graceful_shutdown: bool,
 	pub base_path: String,
@@ -300,6 +302,10 @@ pub struct HttpServerConfig {
 impl HttpServerConfig {
 	const WILDCARD_ADDRESSES: [&'static str; 3] =
 		["0.0.0.0", "::", "0000:0000:0000:0000:0000:0000:0000:0000"];
+
+	pub const fn request_timeout(&self) -> Duration {
+		Duration::from_millis(self.request_timeout)
+	}
 
 	pub fn base_url(&self) -> Result<url::Url, url::ParseError> {
 		let origin = format!("http://{}:{}", self.interface, self.port);
@@ -325,9 +331,46 @@ impl Default for HttpServerConfig {
 			graceful_shutdown: true,
 			max_upload_size: 5_000_000_000, // 5 GB
 			max_part_size: 50_000_000,      // 50 MB
-			request_timeout: 60_000,        // 1 min
+			request_timeout: 1_800_000,     // 30 min
 			base_path: String::from("/"),
 		}
+	}
+}
+
+#[cfg(test)]
+mod http_server_config_tests {
+	use super::{AppConfig, HttpServerConfig};
+	use std::time::Duration;
+
+	fn defaults() -> config::ConfigBuilder<config::builder::DefaultState> {
+		config::Config::builder().add_source(config::File::from_str(
+			include_str!("defaults.yaml"),
+			config::FileFormat::Yaml,
+		))
+	}
+
+	#[test]
+	fn request_timeout_uses_milliseconds() {
+		let config: AppConfig = defaults()
+			.set_override("server.http.request-timeout", 75)
+			.unwrap()
+			.build()
+			.unwrap()
+			.try_deserialize()
+			.unwrap();
+
+		assert_eq!(
+			config.server.http.request_timeout(),
+			Duration::from_millis(75)
+		);
+	}
+
+	#[test]
+	fn embedded_and_struct_default_request_timeouts_match() {
+		let config: AppConfig = defaults().build().unwrap().try_deserialize().unwrap();
+		let expected = Duration::from_mins(30);
+		assert_eq!(config.server.http.request_timeout(), expected);
+		assert_eq!(HttpServerConfig::default().request_timeout(), expected);
 	}
 }
 

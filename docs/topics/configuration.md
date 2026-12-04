@@ -50,7 +50,7 @@ server:
     port: 8080
     max-upload-size: 5000000000
     max-part-size: 50000000
-    request-timeout: 60000
+    request-timeout: 1800000
     graceful-shutdown: true
   dimse:
     - aet: DICOM-RST
@@ -124,7 +124,7 @@ server:
     port: 8080
     max-upload-size: 5000000000
     max-part-size: 50000000
-    request-timeout: 60000
+    request-timeout: 1800000
     graceful-shutdown: true
     base-path: /
 ```
@@ -148,6 +148,7 @@ server:
     </def>
     <def title="server.http.request-timeout" id="server.http.request.timeout">
         The maximum allowed (total) time for a HTTP request in milliseconds before a timeout occurs. This applies to all endpoints.
+        Defaults to <code>1800000</code> (30 minutes) to give large STOW-RS uploads time to finish.
     </def>
     <def title="server.http.graceful-shutdown" id="server.http.graceful-shutdown">
         If enabled, %product% will wait for outstanding requests to complete before stopping the process.
