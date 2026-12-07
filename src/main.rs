@@ -19,7 +19,6 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use axum::ServiceExt;
 use std::net::SocketAddr;
-use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio::signal;
 use tower::Layer;
@@ -156,7 +155,7 @@ async fn run(config: AppConfig) -> anyhow::Result<()> {
 		.layer(DefaultBodyLimit::max(config.server.http.max_upload_size))
 		.layer(TimeoutLayer::with_status_code(
 			StatusCode::REQUEST_TIMEOUT,
-			Duration::from_secs(config.server.http.request_timeout),
+			config.server.http.request_timeout(),
 		))
 		.with_state(app_state);
 
